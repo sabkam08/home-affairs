@@ -1,0 +1,93 @@
+import { DatePipe } from '@angular/common';
+import { Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
+import { ApplicationResponse, applicationTypeLabel } from '../applications/models/application.models';
+import { WorkItem, WorkflowApiService } from './workflow-api.service';
+
+@Component({
+  selector: 'app-staff-dashboard',
+  standalone: true,
+  imports: [DatePipe, RouterLink],
+  template: `
+    <div class="space-y-8">
+      <header>
+        <p class="text-sm font-semibold uppercase tracking-[0.18em] text-[#2f7b4b]">Operations</p>
+        <h1 class="mt-2 text-3xl font-semibold tracking-tight text-slate-950">{{ supervisor() ? 'Supervisor review' : 'Practitioner workspace' }}</h1>
+        <p class="mt-2 text-slate-600">Work items and applications requiring your attention.</p>
+      </header>
+      @if (loading()) {
+        <div class="rounded-2xl border border-[#d8d2c4] bg-white p-8 text-slate-500">Loading operational queue...</div>
+      } @else {
+        <section class="grid gap-4 sm:grid-cols-3">
+          @for (stat of stats(); track stat.label) {
+            <div class="rounded-2xl border border-[#d8d2c4] bg-white p-5 shadow-sm">
+              <p class="text-sm text-slate-500">{{ stat.label }}</p>
+              <p class="mt-2 text-3xl font-semibold text-slate-950">{{ stat.value }}</p>
+            </div>
+          }
+        </section>
+        <section class="rounded-2xl border border-[#d8d2c4] bg-white shadow-sm">
+          <div class="border-b border-slate-100 px-5 py-4">
+            <h2 class="font-semibold text-slate-950">{{ supervisor() ? 'Awaiting approval' : 'Assigned applications' }}</h2>
+          </div>
+          @if (!applications().length) {
+            <p class="p-8 text-center text-sm text-slate-500">There are no applications in this queue.</p>
+          } @else {
+            <div class="divide-y divide-slate-100">
+              @for (application of applications(); track application.applicationId) {
+                <a [routerLink]="['/applications', application.applicationId]" class="flex flex-wrap items-center justify-between gap-4 px-5 py-4 hover:bg-[#f7faf6]">
+                  <div>
+                    <p class="font-medium text-slate-900">{{ application.applicationNumber }}</p>
+                    <p class="mt-1 text-sm text-slate-500">{{ label(application.applicationType) }}</p>
+                  </div>
+                  <div class="text-right">
+                    <span class="rounded-full bg-[#edf6ee] px-3 py-1 text-xs font-semibold text-[#1f5132]">{{ application.status }}</span>
+                    <p class="mt-2 text-xs text-slate-500">{{ application.createdAtUtc | date:'mediumDate' }}</p>
+                  </div>
+                </a>
+              }
+            </div>
+          }
+        </section>
+        @if (!supervisor() && unassigned().length) {
+          <section class="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+            <h2 class="font-semibold text-amber-950">Unassigned queue</h2>
+            <p class="mt-1 text-sm text-amber-800">{{ unassigned().length }} applications are waiting for assignment.</p>
+          </section>
+        }
+      }
+    </div>
+  `
+})
+export class StaffDashboardComponent {
+  private readonly api = inject(WorkflowApiService);
+  private readonly auth = inject(AuthService);
+  readonly loading = signal(true);
+  readonly applications = signal<ApplicationResponse[]>([]);
+  readonly unassigned = signal<ApplicationResponse[]>([]);
+  readonly workItems = signal<WorkItem[]>([]);
+  readonly label = applicationTypeLabel;
+  readonly supervisor = () => this.auth.hasPermission('APPLICATION.APPROVE');
+  readonly stats = () => [
+    { label: this.supervisor() ? 'Approval queue' : 'Open work items', value: this.applications().length },
+    { label: 'Active work items', value: this.workItems().filter(item => ['OPEN', 'CLAIMED'].includes(item.status)).length },
+    { label: 'Unassigned', value: this.unassigned().length }
+  ];
+
+  constructor() {
+    const requests = this.supervisor()
+      ? { applications: this.api.getAwaitingApproval(), workItems: this.api.getSupervisorQueue() }
+      : { applications: this.api.getAssignedApplications(), workItems: this.api.getMine(), unassigned: this.api.getUnassignedApplications() };
+    forkJoin(requests).subscribe({
+      next: result => {
+        this.applications.set(result.applications);
+        this.workItems.set(result.workItems);
+        if ('unassigned' in result) this.unassigned.set(result.unassigned);
+        this.loading.set(false);
+      },
+      error: () => this.loading.set(false)
+    });
+  }
+}

@@ -53,6 +53,41 @@ export class ApplicationApiService {
     );
   }
 
+  requestInformation(applicationId: string, rowVersion: string, reason: string) {
+    return this.http.post<ApplicationResponse>(
+      `${this.config.baseUrl}/applications/${applicationId}/request-information`,
+      { rowVersion, reason }
+    );
+  }
+
+  resumeProcessing(applicationId: string, rowVersion: string) {
+    return this.http.post<ApplicationResponse>(
+      `${this.config.baseUrl}/applications/${applicationId}/resume-processing`,
+      { rowVersion, reason: null }
+    );
+  }
+
+  sendForApproval(applicationId: string, rowVersion: string) {
+    return this.http.post<ApplicationResponse>(
+      `${this.config.baseUrl}/applications/${applicationId}/send-for-approval`,
+      { rowVersion, reason: null }
+    );
+  }
+
+  approve(applicationId: string, rowVersion: string, reason: string) {
+    return this.http.post<ApplicationResponse>(
+      `${this.config.baseUrl}/applications/${applicationId}/approve`,
+      { rowVersion, reason }
+    );
+  }
+
+  reject(applicationId: string, rowVersion: string, reason: string) {
+    return this.http.post<ApplicationResponse>(
+      `${this.config.baseUrl}/applications/${applicationId}/reject`,
+      { rowVersion, reason }
+    );
+  }
+
   submit(
     applicationId: string,
     rowVersion: string

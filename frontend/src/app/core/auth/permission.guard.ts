@@ -15,14 +15,14 @@ export const permissionGuard: CanActivateFn = route => {
   const auth = inject(AuthService);
   const router = inject(Router);
 
-  const requiredPermission =
-    route.data['permission'] as string | undefined;
+  const permissions = (route.data['permissions'] as string[] | undefined) ??
+    (route.data['permission'] ? [route.data['permission'] as string] : []);
 
-  if (!requiredPermission) {
+  if (!permissions.length) {
     return true;
   }
 
-  if (auth.hasPermission(requiredPermission)) {
+  if (permissions.some(permission => auth.hasPermission(permission))) {
     return true;
   }
 
@@ -32,7 +32,7 @@ export const permissionGuard: CanActivateFn = route => {
 
   return auth.initializeAuthenticatedUser().pipe(
     map(() =>
-      auth.hasPermission(requiredPermission)
+      permissions.some(permission => auth.hasPermission(permission))
         ? true
         : router.createUrlTree(['/forbidden'])
     ),

@@ -9,6 +9,8 @@ import { MyApplicationsComponent } from './features/applications/pages/my-applic
 import { CreateApplicationComponent } from './features/applications/pages/create-application.component';
 import { ApplicationDetailsComponent } from './features/applications/pages/application-details.component';
 import { ProfileComponent } from './features/identity/profile/profile.component';
+import { DashboardComponent } from './features/dashboard/dashboard.component';
+import { StaffDashboardComponent } from './features/workflow/staff-dashboard.component';
 
 export const routes: Routes = [
   {
@@ -24,7 +26,12 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        redirectTo: 'applications'
+        redirectTo: 'dashboard'
+      },
+      {
+        path: 'dashboard',
+        component: DashboardComponent,
+        title: 'Dashboard | Home Affairs'
       },
       {
         path: 'applications',
@@ -47,6 +54,13 @@ export const routes: Routes = [
         path: 'profile',
         component: ProfileComponent,
         title: 'My profile | Home Affairs'
+      },
+      {
+        path: 'operations',
+        component: StaffDashboardComponent,
+        canActivate: [permissionGuard],
+        data: { permissions: ['APPLICATION.PROCESS', 'APPLICATION.APPROVE'] },
+        title: 'Operations | Home Affairs'
       }
     ]
   },

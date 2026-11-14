@@ -20,6 +20,7 @@ import {
   APPLICATION_TYPES,
   applicationTypeLabel
 } from '../models/application.models';
+import { AuthService } from '../../../core/auth/auth.service';
 import { ErrorService } from '../../../core/api/error.service';
 import { ApiError } from '../../../core/api/api-error';
 import { ApplicationDocumentsComponent } from '../../documents/components/application-documents.component';
@@ -233,6 +234,31 @@ import { ApplicationDocumentsComponent } from '../../documents/components/applic
           </ol>
         }
       </section>
+
+      @if (auth.hasPermission('APPLICATION.PROCESS') || auth.hasPermission('APPLICATION.APPROVE')) {
+        <section class="mt-6 rounded-2xl border border-[#d8d2c4] bg-white p-6 shadow-sm">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p class="text-sm font-semibold uppercase tracking-wide text-[#2f7b4b]">Staff actions</p>
+              <h2 class="mt-1 text-xl font-semibold text-slate-950">Move this application forward</h2>
+              <p class="mt-1 text-sm text-slate-500">Actions remain subject to backend permission and workflow validation.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              @if (auth.hasPermission('APPLICATION.PROCESS') && item.status === 'IN_PROGRESS') {
+                <button type="button" (click)="requestInformation()" [disabled]="mutating()" class="rounded-lg border border-amber-300 px-3 py-2 text-sm font-semibold text-amber-800 disabled:opacity-50">Request information</button>
+                <button type="button" (click)="sendForApproval()" [disabled]="mutating()" class="rounded-lg bg-[#1f5132] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Send for approval</button>
+              }
+              @if (auth.hasPermission('APPLICATION.PROCESS') && item.status === 'AWAITING_INFORMATION') {
+                <button type="button" (click)="resumeProcessing()" [disabled]="mutating()" class="rounded-lg bg-[#1f5132] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Resume processing</button>
+              }
+              @if (auth.hasPermission('APPLICATION.APPROVE') && item.status === 'AWAITING_APPROVAL') {
+                <button type="button" (click)="approve()" [disabled]="mutating()" class="rounded-lg bg-[#1f5132] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Approve</button>
+                <button type="button" (click)="reject()" [disabled]="mutating()" class="rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">Reject</button>
+              }
+            </div>
+          </div>
+        </section>
+      }
     }
   `
 })
@@ -241,6 +267,7 @@ export class ApplicationDetailsComponent {
   private readonly router = inject(Router);
   private readonly api = inject(ApplicationApiService);
   private readonly errorService = inject(ErrorService);
+  readonly auth = inject(AuthService);
 
   readonly application =
     signal<ApplicationResponse | null>(null);
@@ -255,6 +282,7 @@ export class ApplicationDetailsComponent {
   readonly applicationTypes = APPLICATION_TYPES;
 
   cancelReason = '';
+  staffReason = '';
   draftType = '';
 
   private readonly applicationId =
@@ -376,6 +404,43 @@ export class ApplicationDetailsComponent {
           this.errorService.fromHttpError(error)
         );
       }
+    });
+  }
+
+  requestInformation(): void {
+    const item = this.application();
+    const reason = window.prompt('What information is required?')?.trim() ?? '';
+    if (!item || !reason) return;
+    this.runStaffAction(this.api.requestInformation(item.applicationId, item.rowVersion, reason));
+  }
+
+  resumeProcessing(): void {
+    const item = this.application();
+    if (item) this.runStaffAction(this.api.resumeProcessing(item.applicationId, item.rowVersion));
+  }
+
+  sendForApproval(): void {
+    const item = this.application();
+    if (item) this.runStaffAction(this.api.sendForApproval(item.applicationId, item.rowVersion));
+  }
+
+  approve(): void {
+    const item = this.application();
+    if (item) this.runStaffAction(this.api.approve(item.applicationId, item.rowVersion, 'Approved after review.'));
+  }
+
+  reject(): void {
+    const item = this.application();
+    const reason = window.prompt('Provide a reason for rejection.')?.trim() ?? '';
+    if (item && reason) this.runStaffAction(this.api.reject(item.applicationId, item.rowVersion, reason));
+  }
+
+  private runStaffAction(request: ReturnType<ApplicationApiService['resumeProcessing']>): void {
+    this.mutating.set(true);
+    this.error.set(null);
+    request.pipe(finalize(() => this.mutating.set(false))).subscribe({
+      next: updated => this.application.set(updated),
+      error: error => this.error.set(this.errorService.fromHttpError(error))
     });
   }
 }
