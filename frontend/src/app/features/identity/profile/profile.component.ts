@@ -18,7 +18,7 @@ import { DependantResponse } from './citizen-relationship.models';
   standalone: true,
   imports: [DatePipe, RouterLink, FormsModule],
   template: `
-    <div class="max-w-3xl">
+    <div class="w-full max-w-6xl">
       <a routerLink="/applications" class="text-sm font-medium text-[#2f7b4b] hover:underline">
         ← Back to applications
       </a>

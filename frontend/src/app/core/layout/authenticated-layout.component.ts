@@ -23,7 +23,7 @@ import { AuthService } from '../auth/auth.service';
     <div class="min-h-screen bg-[#f5f1e8]">
       <header class="sticky top-0 z-20 border-b border-[#285c3a] bg-[#1f5132] text-white">
         <div
-          class="mx-auto flex max-w-7xl items-center justify-between
+          class="mx-auto flex w-full max-w-[1600px] items-center justify-between
                  px-4 py-3 sm:px-6 sm:py-4">
 
           <a
@@ -78,10 +78,10 @@ import { AuthService } from '../auth/auth.service';
         </div>
       </header>
 
-      <div class="mx-auto grid max-w-7xl lg:grid-cols-[240px_1fr]">
+      <div class="mx-auto grid w-full max-w-[1600px] lg:grid-cols-[240px_minmax(0,1fr)]">
         <aside
           class="border-r border-[#285c3a] bg-[#173b26] px-4 py-6
-                 lg:min-h-[calc(100vh-73px)]"
+                 lg:block lg:min-h-[calc(100vh-73px)]"
           [class.hidden]="!mobileOpen"
           [class.block]="mobileOpen">
 
@@ -119,7 +119,7 @@ import { AuthService } from '../auth/auth.service';
           </nav>
         </aside>
 
-        <main class="min-w-0 p-4 sm:p-6 lg:p-8">
+        <main class="min-w-0 w-full p-4 sm:p-6 lg:p-10">
           <router-outlet />
         </main>
       </div>

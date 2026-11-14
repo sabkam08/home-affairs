@@ -15,7 +15,7 @@ import { ApiError } from '../../../core/api/api-error';
   standalone: true,
   imports: [ReactiveFormsModule, RouterLink],
   template: `
-    <div class="mx-auto max-w-3xl">
+    <div class="mx-auto w-full max-w-5xl">
       <a routerLink="/applications" class="text-sm font-semibold text-[#2f7b4b] hover:underline">← Back to applications</a>
       <div class="mt-5">
         <p class="text-sm font-semibold uppercase tracking-[0.18em] text-[#2f7b4b]">New application</p>

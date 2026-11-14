@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { ApplicationResponse, applicationTypeLabel } from '../applications/models/application.models';
 import { WorkItem, WorkflowApiService } from './workflow-api.service';
@@ -77,14 +77,22 @@ export class StaffDashboardComponent {
   ];
 
   constructor() {
-    const requests = this.supervisor()
-      ? { applications: this.api.getAwaitingApproval(), workItems: this.api.getSupervisorQueue() }
-      : { applications: this.api.getAssignedApplications(), workItems: this.api.getMine(), unassigned: this.api.getUnassignedApplications() };
+    const requests = {
+      applications: this.supervisor()
+        ? this.api.getAwaitingApproval()
+        : this.api.getAssignedApplications(),
+      workItems: this.supervisor()
+        ? this.api.getSupervisorQueue()
+        : this.api.getMine(),
+      unassigned: this.supervisor()
+        ? of<ApplicationResponse[]>([])
+        : this.api.getUnassignedApplications()
+    };
     forkJoin(requests).subscribe({
       next: result => {
         this.applications.set(result.applications);
         this.workItems.set(result.workItems);
-        if ('unassigned' in result) this.unassigned.set(result.unassigned);
+        this.unassigned.set(result.unassigned);
         this.loading.set(false);
       },
       error: () => this.loading.set(false)

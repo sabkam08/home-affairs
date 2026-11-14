@@ -55,3 +55,11 @@ Implemented citizen screens cover authentication, applications, draft editing, s
 HomeAffairsDb
 HomeAffairs_Local_2026!
 /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C
+
+Role	Username / Email	Password
+Citizen	citizen.profile.test@example.com	Citizen-Profile-2026!
+Practitioner 1	practitioner.test@example.com	Practitioner-Test-2026!
+Practitioner 2	practitioner.two@example.com	Practitioner-Two-2026!
+Supervisor	supervisor.test@example.com	Supervisor-Test-2026!
+Security Administrator	sabelo.test@example.com
+HomeAffairs-Test-2026!
