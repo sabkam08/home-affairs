@@ -5,15 +5,12 @@ export interface LoginRequest {
 
 export interface LoginResponse {
   userId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  roles: string[];
   accessToken: string;
-
-  accessTokenExpiresAtUtc?: string;
-  expiresAtUtc?: string;
-  expiresIn?: number;
-  expiresInSeconds?: number;
-
-  role?: string;
-  roles?: string[];
+  accessTokenExpiresAtUtc: string;
 }
 
 export interface CurrentUser {

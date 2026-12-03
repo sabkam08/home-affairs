@@ -89,6 +89,41 @@ internal sealed class UserRepository(
         return roles.ToArray();
     }
 
+    public async Task<IReadOnlyCollection<AssignableStaffMember>>
+        GetAssignableStaffAsync(
+            CancellationToken cancellationToken)
+    {
+        await using var connection =
+            await connectionFactory.OpenConnectionAsync(
+                cancellationToken);
+
+        var command = new CommandDefinition(
+            commandText: "[identity].User_GetAssignableStaff",
+            commandType: CommandType.StoredProcedure,
+            cancellationToken: cancellationToken);
+
+        var records =
+            await connection.QueryAsync<AssignableStaffRecord>(
+                command);
+
+        return records
+            .GroupBy(record => new
+            {
+                record.UserId,
+                record.FirstName,
+                record.LastName
+            })
+            .Select(group =>
+                new AssignableStaffMember(
+                    group.Key.UserId,
+                    group.Key.FirstName,
+                    group.Key.LastName,
+                    group.Select(record => record.RoleCode)
+                        .Distinct(StringComparer.Ordinal)
+                        .ToArray()))
+            .ToArray();
+    }
+
     public async Task CreateCitizenAsync(
     User user,
     CancellationToken cancellationToken)

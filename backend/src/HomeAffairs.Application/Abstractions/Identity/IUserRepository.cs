@@ -16,6 +16,10 @@ public interface IUserRepository
         Guid userId,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyCollection<AssignableStaffMember>>
+        GetAssignableStaffAsync(
+            CancellationToken cancellationToken);
+
     Task CreateCitizenAsync(
         User user,
         CancellationToken cancellationToken);

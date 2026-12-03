@@ -1,6 +1,10 @@
 import {
   Component,
+  EventEmitter,
   Input,
+  OnChanges,
+  Output,
+  SimpleChanges,
   inject,
   signal
 } from '@angular/core';
@@ -50,6 +54,15 @@ import {
         <div class="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           <p class="font-medium">{{ currentError.title }}</p>
           <p class="mt-1">{{ currentError.message }}</p>
+          <button type="button" (click)="reload()" class="mt-3 font-semibold underline">Retry documents</button>
+        </div>
+      }
+
+      @if (readinessError(); as currentReadinessError) {
+        <div class="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <p class="font-medium">{{ currentReadinessError.title }}</p>
+          <p class="mt-1">{{ currentReadinessError.message }}</p>
+          <button type="button" (click)="reload()" class="mt-3 font-semibold underline">Retry document readiness</button>
         </div>
       }
 
@@ -153,8 +166,9 @@ import {
     </section>
   `
 })
-export class ApplicationDocumentsComponent {
+export class ApplicationDocumentsComponent implements OnChanges {
   @Input({ required: true }) applicationId!: string;
+  @Output() readinessChange = new EventEmitter<DocumentReadinessResponse | null>();
 
   private readonly api = inject(DocumentApiService);
   private readonly errorService = inject(ErrorService);
@@ -165,18 +179,19 @@ export class ApplicationDocumentsComponent {
   readonly selectedType = signal<string>(DOCUMENT_TYPES[0]);
   readonly uploading = signal(false);
   readonly error = signal<ApiError | null>(null);
+  readonly readinessError = signal<ApiError | null>(null);
 
   readonly documentTypes = DOCUMENT_TYPES;
   readonly acceptedTypes = ACCEPTED_DOCUMENT_TYPES.join(',');
   readonly label = documentTypeLabel;
-
-  constructor() {
-  }
+  private reloadVersion = 0;
 
   isSatisfied = requirementSatisfied;
 
-  ngOnInit(): void {
-    this.reload();
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['applicationId']) {
+      this.reload();
+    }
   }
 
   selectValue(event: Event): string {
@@ -184,13 +199,39 @@ export class ApplicationDocumentsComponent {
   }
 
   reload(): void {
+    const requestVersion = ++this.reloadVersion;
+    this.error.set(null);
+    this.documents.set([]);
+    this.readiness.set(null);
+    this.readinessChange.emit(null);
+    this.readinessError.set(null);
     this.api.list(this.applicationId).subscribe({
-      next: documents => this.documents.set(documents),
-      error: error => this.showError(error)
+      next: documents => {
+        if (requestVersion === this.reloadVersion) {
+          this.documents.set(documents);
+        }
+      },
+      error: error => {
+        if (requestVersion === this.reloadVersion) {
+          this.showError(error);
+        }
+      }
     });
     this.api.readiness(this.applicationId).subscribe({
-      next: readiness => this.readiness.set(readiness),
-      error: error => this.showError(error)
+      next: readiness => {
+        if (requestVersion !== this.reloadVersion) {
+          return;
+        }
+        this.readiness.set(readiness);
+        this.readinessChange.emit(readiness);
+      },
+      error: error => {
+        if (requestVersion !== this.reloadVersion) {
+          return;
+        }
+        this.readinessError.set(this.errorService.fromHttpError(error));
+        this.readinessChange.emit(null);
+      }
     });
   }
 

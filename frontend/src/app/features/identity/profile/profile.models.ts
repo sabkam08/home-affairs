@@ -12,3 +12,16 @@ export interface CitizenProfileResponse {
   updatedAtUtc?: string | null;
   rowVersion?: string;
 }
+
+export interface CitizenProfileRequest {
+  southAfricanIdNumber: string | null;
+  firstName: string;
+  middleNames: string | null;
+  lastName: string;
+  dateOfBirth: string;
+  sex: string;
+}
+
+export interface UpdateCitizenProfileRequest extends CitizenProfileRequest {
+  rowVersion: string;
+}

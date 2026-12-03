@@ -18,18 +18,7 @@ export const authenticatedGuard: CanActivateFn = (
   const auth = inject(AuthService);
   const router = inject(Router);
 
-  if (!auth.authenticated()) {
-    return router.createUrlTree(
-      ['/login'],
-      {
-        queryParams: {
-          returnUrl: state.url
-        }
-      }
-    );
-  }
-
-  if (auth.currentUser()) {
+  if (auth.authenticated() && auth.currentUser()) {
     return true;
   }
 
@@ -48,7 +37,14 @@ export const authenticatedGuard: CanActivateFn = (
     ),
     catchError(() =>
       of(
-        router.createUrlTree(['/login'])
+        router.createUrlTree(
+          ['/login'],
+          {
+            queryParams: {
+              returnUrl: state.url
+            }
+          }
+        )
       )
     )
   );

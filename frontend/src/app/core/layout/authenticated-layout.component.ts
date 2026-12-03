@@ -132,7 +132,12 @@ export class AuthenticatedLayoutComponent {
   mobileOpen = false;
 
   logout(): void {
-    this.auth.logout();
-    void this.router.navigate(['/login']);
+    this.auth.logout().subscribe({
+      next: () => void this.router.navigate(['/login']),
+      error: () => void this.router.navigate(
+        ['/login'],
+        { queryParams: { reason: 'logout-failed' } }
+      )
+    });
   }
 }

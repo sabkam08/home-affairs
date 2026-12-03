@@ -790,6 +790,45 @@ public sealed class ApplicationTests(
     }
 
     [Fact]
+    public async Task Practitioner_should_list_only_assignable_active_staff()
+    {
+        var practitioner =
+            await CreateStaffAsync("PRACTITIONER");
+
+        var supervisor =
+            await CreateStaffAsync("SUPERVISOR");
+
+        await CreateAdultCitizenAsync();
+
+        using var request =
+            AuthenticatedRequest(
+                HttpMethod.Get,
+                "/api/v1/applications/assignable-staff",
+                practitioner.AccessToken);
+
+        var response =
+            await factory.Client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var staff =
+            await response.Content.ReadFromJsonAsync<
+                AssignableStaffResponse[]>();
+
+        staff.Should().NotBeNull();
+        staff.Should().Contain(item =>
+            item.UserId == practitioner.UserId &&
+            item.RoleCodes.Contains("PRACTITIONER"));
+        staff.Should().Contain(item =>
+            item.UserId == supervisor.UserId &&
+            item.RoleCodes.Contains("SUPERVISOR"));
+        staff.Should().OnlyContain(item =>
+            item.RoleCodes.Any(role =>
+                role == "PRACTITIONER" ||
+                role == "SUPERVISOR"));
+    }
+
+    [Fact]
     public async Task Application_should_be_assigned_and_reassigned()
     {
         var citizen =

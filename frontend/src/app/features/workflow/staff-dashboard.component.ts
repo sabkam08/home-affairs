@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { ApplicationResponse, applicationTypeLabel } from '../applications/models/application.models';
-import { WorkItem, WorkflowApiService } from './workflow-api.service';
+import { AssignableStaffMember, WorkItem, WorkflowApiService } from './workflow-api.service';
 import { ErrorService } from '../../core/api/error.service';
 import { ApiError } from '../../core/api/api-error';
 import { ApplicationApiService } from '../applications/services/application-api.service';
@@ -72,14 +72,31 @@ import { finalize } from 'rxjs';
                     <span class="font-medium text-slate-900">{{ application.applicationNumber }}</span>
                     <span class="mt-1 block text-sm text-slate-600">{{ label(application.applicationType) }} · {{ application.status }}</span>
                   </a>
-                  @if (auth.hasPermission('APPLICATION.REASSIGN') && auth.currentUser()?.userId; as userId) {
-                    <button type="button" (click)="assignToMe(application, userId)" [disabled]="assigningId() === application.applicationId" class="rounded-lg bg-[#1f5132] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                      {{ assigningId() === application.applicationId ? 'Assigning...' : 'Assign to me' }}
-                    </button>
+                  @if (auth.hasPermission('APPLICATION.REASSIGN')) {
+                    <div class="flex flex-wrap items-end gap-2">
+                      @if (auth.currentUser()?.userId; as userId) {
+                        <button type="button" (click)="assignToMe(application, userId)" [disabled]="assigningId() === application.applicationId" class="rounded-lg border border-[#2f7b4b] px-3 py-2 text-sm font-semibold text-[#1f5132] disabled:opacity-50">Assign to me</button>
+                      }
+                      <label class="text-xs font-semibold text-slate-600">Practitioner or supervisor
+                        <select [value]="selectedAssignees()[application.applicationId] ?? ''" (change)="selectAssignee(application.applicationId, $event)" class="mt-1 block min-w-48 rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                          <option value="">Select staff member</option>
+                          @for (staffMember of assignableStaff(); track staffMember.userId) {
+                            <option [value]="staffMember.userId">{{ staffMember.firstName }} {{ staffMember.lastName }} · {{ staffMember.roleCodes.join(', ') }}</option>
+                          }
+                        </select>
+                      </label>
+                      <button type="button" (click)="assignSelected(application)" [disabled]="assigningId() === application.applicationId || !selectedAssignees()[application.applicationId]" class="rounded-lg bg-[#1f5132] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Assign</button>
+                    </div>
                   }
                 </div>
               }
             </div>
+            @if (assignmentError(); as currentAssignmentError) {
+              <div class="border-t border-amber-200 p-4 text-sm text-red-700">
+                <p>{{ currentAssignmentError.message }}</p>
+                <button type="button" (click)="loadAssignableStaff()" class="mt-2 font-semibold underline">Retry staff list</button>
+              </div>
+            }
           </section>
         }
       }
@@ -93,10 +110,13 @@ export class StaffDashboardComponent {
   private readonly auth = inject(AuthService);
   readonly loading = signal(true);
   readonly error = signal<ApiError | null>(null);
+  readonly assignmentError = signal<ApiError | null>(null);
   readonly assigningId = signal<string | null>(null);
   readonly applications = signal<ApplicationResponse[]>([]);
   readonly unassigned = signal<ApplicationResponse[]>([]);
   readonly workItems = signal<WorkItem[]>([]);
+  readonly assignableStaff = signal<AssignableStaffMember[]>([]);
+  readonly selectedAssignees = signal<Record<string, string>>({});
   readonly label = applicationTypeLabel;
   readonly supervisor = () => this.auth.hasPermission('APPLICATION.APPROVE');
   readonly stats = () => [
@@ -128,15 +148,45 @@ export class StaffDashboardComponent {
         this.applications.set(result.applications);
         this.workItems.set(result.workItems);
         this.unassigned.set(result.unassigned);
+        if (this.auth.hasPermission('APPLICATION.REASSIGN')) {
+          this.loadAssignableStaff();
+        }
       },
       error: error => this.error.set(this.errorService.fromHttpError(error))
     });
   }
 
   assignToMe(application: ApplicationResponse, userId: string): void {
+    this.assignApplication(application, userId);
+  }
+
+  assignSelected(application: ApplicationResponse): void {
+    const userId = this.selectedAssignees()[application.applicationId];
+    if (userId) {
+      this.assignApplication(application, userId);
+    }
+  }
+
+  selectAssignee(applicationId: string, event: Event): void {
+    const userId = (event.target as HTMLSelectElement).value;
+    this.selectedAssignees.update(current => ({
+      ...current,
+      [applicationId]: userId
+    }));
+  }
+
+  loadAssignableStaff(): void {
+    this.assignmentError.set(null);
+    this.api.getAssignableStaff().subscribe({
+      next: staff => this.assignableStaff.set(staff),
+      error: error => this.assignmentError.set(this.errorService.fromHttpError(error))
+    });
+  }
+
+  private assignApplication(application: ApplicationResponse, userId: string): void {
     this.assigningId.set(application.applicationId);
     this.error.set(null);
-    this.applicationsApi.assign(application.applicationId, userId, application.rowVersion, 'Self-assigned from the unassigned queue.')
+    this.applicationsApi.assign(application.applicationId, userId, application.rowVersion, 'Assigned from the unassigned queue.')
       .pipe(finalize(() => this.assigningId.set(null)))
       .subscribe({
         next: () => this.load(),

@@ -28,6 +28,29 @@ public sealed class ApplicationsController(
     : ControllerBase
 {
     [Authorize(
+        Policy = AuthorizationPolicies.ApplicationReassign)]
+    [HttpGet("assignable-staff")]
+    public async Task<
+        ActionResult<IReadOnlyCollection<AssignableStaffResponse>>>
+        GetAssignableStaff(
+            CancellationToken cancellationToken)
+    {
+        var staff =
+            await sender.Send(
+                new GetAssignableStaffQuery(),
+                cancellationToken);
+
+        return Ok(
+            staff.Select(member =>
+                new AssignableStaffResponse(
+                    member.UserId,
+                    member.FirstName,
+                    member.LastName,
+                    member.RoleCodes))
+                .ToArray());
+    }
+
+    [Authorize(
         Policy =
             AuthorizationPolicies.ApplicationCreate)]
     [HttpPost]

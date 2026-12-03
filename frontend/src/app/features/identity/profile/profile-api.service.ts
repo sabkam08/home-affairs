@@ -2,7 +2,11 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 
 import { API_CONFIG } from '../../../core/api/api-config';
-import { CitizenProfileResponse } from './profile.models';
+import {
+  CitizenProfileRequest,
+  CitizenProfileResponse,
+  UpdateCitizenProfileRequest
+} from './profile.models';
 
 @Injectable({ providedIn: 'root' })
 export class ProfileApiService {
@@ -12,6 +16,20 @@ export class ProfileApiService {
   getMine() {
     return this.http.get<CitizenProfileResponse>(
       `${this.config.baseUrl}/citizens/me`
+    );
+  }
+
+  create(request: CitizenProfileRequest) {
+    return this.http.post<CitizenProfileResponse>(
+      `${this.config.baseUrl}/citizens/me`,
+      request
+    );
+  }
+
+  update(request: UpdateCitizenProfileRequest) {
+    return this.http.put<CitizenProfileResponse>(
+      `${this.config.baseUrl}/citizens/me`,
+      request
     );
   }
 }

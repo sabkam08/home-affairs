@@ -25,6 +25,9 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { ErrorService } from '../../../core/api/error.service';
 import { ApiError } from '../../../core/api/api-error';
 import { ApplicationDocumentsComponent } from '../../documents/components/application-documents.component';
+import { DocumentReadinessResponse } from '../../documents/models/document.models';
+import { ApplicationServiceDetailsComponent } from './application-service-details.component';
+import { AvailableWorkflowTransition, WorkflowApiService } from '../../workflow/workflow-api.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
@@ -33,7 +36,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   imports: [
     DatePipe,
     FormsModule,
-    ApplicationDocumentsComponent
+    ApplicationDocumentsComponent,
+    ApplicationServiceDetailsComponent
   ],
   template: `
     @if (loading()) {
@@ -176,12 +180,21 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
               <button
                 type="button"
                 (click)="submitApplication()"
-                [disabled]="mutating()"
+                [disabled]="mutating() || documentReadiness()?.isReady !== true || !hasTransition('SUBMIT')"
                 class="w-full rounded-xl bg-[#1f5132]
                        px-4 py-3 font-medium text-white
                        disabled:opacity-50">
                 Submit application
               </button>
+              @if (documentReadiness()?.isReady !== true) {
+                <p class="text-xs text-amber-800">
+                  Complete the required documents below before submitting.
+                </p>
+              }
+              @if (workflowError(); as workflowError) {
+                <p class="text-xs text-red-700">{{ workflowError.message }}</p>
+                <button type="button" (click)="reloadTransitions()" class="text-xs font-semibold underline">Retry workflow actions</button>
+              }
 
               <textarea
                 [(ngModel)]="cancelReason"
@@ -194,7 +207,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
               <button
                 type="button"
                 (click)="cancelApplication()"
-                [disabled]="mutating() || !cancelReason.trim()"
+                [disabled]="mutating() || !cancelReason.trim() || !hasTransition('CANCEL')"
                 class="w-full rounded-xl border border-red-300
                        px-4 py-3 font-medium text-red-700
                        disabled:opacity-50">
@@ -209,8 +222,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
         </section>
       </div>
 
+      <app-application-service-details
+        [applicationId]="item.applicationId"
+        [applicationType]="item.applicationType"
+        [editable]="item.status === 'DRAFT'" />
+
       <section class="mt-6">
-        <app-application-documents [applicationId]="item.applicationId" />
+        <app-application-documents
+          [applicationId]="item.applicationId"
+          (readinessChange)="documentReadiness.set($event)" />
       </section>
 
       <section class="mt-8 rounded-2xl border border-[#d8d2c4] bg-white p-6 shadow-sm">
@@ -249,17 +269,25 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
               <p class="text-sm font-semibold uppercase tracking-wide text-[#2f7b4b]">Staff actions</p>
               <h2 class="mt-1 text-xl font-semibold text-slate-950">Move this application forward</h2>
               <p class="mt-1 text-sm text-slate-500">Actions remain subject to backend permission and workflow validation.</p>
+              @if (workflowError(); as currentWorkflowError) {
+                <p class="mt-2 text-sm text-red-700">{{ currentWorkflowError.message }}</p>
+                <button type="button" (click)="reloadTransitions()" class="mt-1 text-sm font-semibold underline">Retry workflow actions</button>
+              }
             </div>
             <div class="flex flex-wrap gap-2">
-              @if (auth.hasPermission('APPLICATION.PROCESS') && item.status === 'IN_PROGRESS') {
+              @if (auth.hasPermission('APPLICATION.PROCESS') && item.status === 'IN_PROGRESS' && hasTransition('REQUEST_INFORMATION')) {
                 <button type="button" (click)="requestInformation()" [disabled]="mutating()" class="rounded-lg border border-amber-300 px-3 py-2 text-sm font-semibold text-amber-800 disabled:opacity-50">Request information</button>
+              }
+              @if (auth.hasPermission('APPLICATION.PROCESS') && item.status === 'IN_PROGRESS' && hasTransition('SEND_FOR_APPROVAL')) {
                 <button type="button" (click)="sendForApproval()" [disabled]="mutating()" class="rounded-lg bg-[#1f5132] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Send for approval</button>
               }
-              @if (auth.hasPermission('APPLICATION.PROCESS') && item.status === 'AWAITING_INFORMATION') {
+              @if (auth.hasPermission('APPLICATION.PROCESS') && item.status === 'AWAITING_INFORMATION' && hasTransition('RESUME_PROCESSING')) {
                 <button type="button" (click)="resumeProcessing()" [disabled]="mutating()" class="rounded-lg bg-[#1f5132] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Resume processing</button>
               }
-              @if (auth.hasPermission('APPLICATION.APPROVE') && item.status === 'AWAITING_APPROVAL') {
+              @if (auth.hasPermission('APPLICATION.APPROVE') && item.status === 'AWAITING_APPROVAL' && hasTransition('APPROVE')) {
                 <button type="button" (click)="approve()" [disabled]="mutating()" class="rounded-lg bg-[#1f5132] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Approve</button>
+              }
+              @if (auth.hasPermission('APPLICATION.APPROVE') && item.status === 'AWAITING_APPROVAL' && hasTransition('REJECT')) {
                 <button type="button" (click)="reject()" [disabled]="mutating()" class="rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">Reject</button>
               }
             </div>
@@ -282,6 +310,7 @@ export class ApplicationDetailsComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(ApplicationApiService);
+  private readonly workflowApi = inject(WorkflowApiService);
   private readonly errorService = inject(ErrorService);
   readonly auth = inject(AuthService);
 
@@ -292,6 +321,9 @@ export class ApplicationDetailsComponent {
   readonly mutating = signal(false);
   readonly error = signal<ApiError | null>(null);
   readonly history = signal<ApplicationStatusHistoryResponse[]>([]);
+  readonly documentReadiness = signal<DocumentReadinessResponse | null>(null);
+  readonly availableTransitions = signal<AvailableWorkflowTransition[]>([]);
+  readonly workflowError = signal<ApiError | null>(null);
   readonly historyLoading = signal(true);
   readonly historyError = signal<ApiError | null>(null);
 
@@ -303,6 +335,7 @@ export class ApplicationDetailsComponent {
   draftType = '';
 
   private applicationId = '';
+  private transitionRequestVersion = 0;
 
   constructor() {
     this.route.paramMap.pipe(
@@ -316,6 +349,7 @@ export class ApplicationDetailsComponent {
 
       this.applicationId = applicationId;
       this.application.set(null);
+      this.documentReadiness.set(null);
       this.reload();
       this.reloadHistory();
     });
@@ -331,7 +365,7 @@ export class ApplicationDetailsComponent {
       )
       .subscribe({
         next: application =>
-          (this.application.set(application), this.draftType = application.applicationType),
+          (this.application.set(application), this.draftType = application.applicationType, this.reloadTransitions()),
 
         error: error => {
           if (error.status === 404) {
@@ -357,6 +391,35 @@ export class ApplicationDetailsComponent {
     });
   }
 
+  reloadTransitions(): void {
+    if (!this.applicationId) {
+      return;
+    }
+
+    const applicationId = this.applicationId;
+    const requestVersion = ++this.transitionRequestVersion;
+    this.workflowError.set(null);
+    this.availableTransitions.set([]);
+    this.workflowApi.getAvailableTransitions(applicationId).subscribe({
+      next: transitions => {
+        if (requestVersion === this.transitionRequestVersion && applicationId === this.applicationId) {
+          this.availableTransitions.set(transitions);
+        }
+      },
+      error: error => {
+        if (requestVersion === this.transitionRequestVersion && applicationId === this.applicationId) {
+          this.workflowError.set(this.errorService.fromHttpError(error));
+        }
+      }
+    });
+  }
+
+  hasTransition(actionCode: string): boolean {
+    return this.availableTransitions().some(
+      transition => transition.actionCode === actionCode
+    );
+  }
+
   saveDraft(): void {
     const application = this.application();
     if (!application || !this.draftType || this.draftType === application.applicationType) {
@@ -373,6 +436,7 @@ export class ApplicationDetailsComponent {
       next: updated => {
         this.application.set(updated);
         this.draftType = updated.applicationType;
+        this.reloadTransitions();
       },
       error: error => this.error.set(this.errorService.fromHttpError(error))
     });
@@ -401,6 +465,7 @@ export class ApplicationDetailsComponent {
         // replace the complete object so we retain
         // the NEW server rowVersion.
         this.application.set(response);
+        this.reloadTransitions();
         this.reloadHistory();
       },
       error: error => {
@@ -434,6 +499,7 @@ export class ApplicationDetailsComponent {
       next: response => {
         this.application.set(response);
         this.cancelReason = '';
+        this.reloadTransitions();
         this.reloadHistory();
       },
       error: error => {
@@ -478,6 +544,7 @@ export class ApplicationDetailsComponent {
     request.pipe(finalize(() => this.mutating.set(false))).subscribe({
       next: updated => {
         this.application.set(updated);
+        this.reloadTransitions();
         this.reloadHistory();
       },
       error: error => this.error.set(this.errorService.fromHttpError(error))

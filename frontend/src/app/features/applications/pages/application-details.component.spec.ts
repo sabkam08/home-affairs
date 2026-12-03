@@ -5,6 +5,7 @@ import { of, throwError } from 'rxjs';
 
 import { AuthService } from '../../../core/auth/auth.service';
 import { ErrorService } from '../../../core/api/error.service';
+import { WorkflowApiService } from '../../workflow/workflow-api.service';
 import { ApplicationApiService } from '../services/application-api.service';
 import { ApplicationDetailsComponent } from './application-details.component';
 
@@ -26,6 +27,10 @@ describe('ApplicationDetailsComponent', () => {
           useValue: { paramMap: of(convertToParamMap({ applicationId: 'application-id' })) }
         },
         { provide: ApplicationApiService, useValue: api },
+        {
+          provide: WorkflowApiService,
+          useValue: { getAvailableTransitions: () => of([]) }
+        },
         {
           provide: AuthService,
           useValue: { hasPermission: vi.fn().mockReturnValue(false) }

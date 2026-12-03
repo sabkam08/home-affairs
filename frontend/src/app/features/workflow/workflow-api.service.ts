@@ -15,6 +15,22 @@ export interface WorkItem {
   rowVersion: string;
 }
 
+export interface AvailableWorkflowTransition {
+  fromStateCode: string;
+  toStateCode: string;
+  actionCode: string;
+  displayName: string;
+  requiredPermission: string;
+  requiresReason: boolean;
+}
+
+export interface AssignableStaffMember {
+  userId: string;
+  firstName: string;
+  lastName: string;
+  roleCodes: string[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class WorkflowApiService {
   private readonly http = inject(HttpClient);
@@ -39,5 +55,17 @@ export class WorkflowApiService {
 
   getAwaitingApproval() {
     return this.http.get<ApplicationResponse[]>(`${this.base}/applications/awaiting-approval`);
+  }
+
+  getAvailableTransitions(applicationId: string) {
+    return this.http.get<AvailableWorkflowTransition[]>(
+      `${this.base}/workflows/applications/${applicationId}/transitions`
+    );
+  }
+
+  getAssignableStaff() {
+    return this.http.get<AssignableStaffMember[]>(
+      `${this.base}/applications/assignable-staff`
+    );
   }
 }

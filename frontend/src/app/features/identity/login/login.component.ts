@@ -87,6 +87,12 @@ import { ApiError } from '../../../core/api/api-error';
               </div>
             }
 
+            @if (logoutFailed()) {
+              <div class="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                You were signed out locally, but the server could not confirm token revocation.
+              </div>
+            }
+
             @if (error()) {
               <div
                 class="mt-6 rounded-xl border border-red-200
@@ -201,6 +207,9 @@ export class LoginComponent {
   readonly sessionExpired = signal(
     this.route.snapshot.queryParamMap.get('reason') ===
     'session-expired'
+  );
+  readonly logoutFailed = signal(
+    this.route.snapshot.queryParamMap.get('reason') === 'logout-failed'
   );
 
   readonly form = this.fb.nonNullable.group({

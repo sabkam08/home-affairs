@@ -1,4 +1,4 @@
 namespace HomeAffairs.Contracts.Identity;
 
 public sealed record LogoutRequest(
-    string RefreshToken);
+    string? RefreshToken = null);

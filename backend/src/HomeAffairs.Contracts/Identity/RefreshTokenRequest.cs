@@ -1,4 +1,4 @@
 namespace HomeAffairs.Contracts.Identity;
 
 public sealed record RefreshTokenRequest(
-    string RefreshToken);
+    string? RefreshToken = null);

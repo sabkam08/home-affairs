@@ -244,15 +244,21 @@ builder.Services
 
 builder.Services.AddCors(options =>
 {
+    var allowedOrigins =
+        builder.Configuration
+            .GetSection("Cors:AllowedOrigins")
+            .Get<string[]>()
+        ?? ["http://localhost:4200"];
+
     options.AddPolicy(
         "Frontend",
         policy =>
         {
             policy
-                .WithOrigins(
-                    "http://localhost:4200")
+                .WithOrigins(allowedOrigins)
                 .AllowAnyHeader()
-                .AllowAnyMethod();
+                .AllowAnyMethod()
+                .AllowCredentials();
         });
 });
 

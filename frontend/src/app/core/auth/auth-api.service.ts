@@ -20,7 +20,24 @@ export class AuthApiService {
   login(request: LoginRequest): Observable<LoginResponse> {
     return this.http.post<LoginResponse>(
       `${this.config.baseUrl}/auth/login`,
-      request
+      request,
+      { withCredentials: true }
+    );
+  }
+
+  refresh(): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>(
+      `${this.config.baseUrl}/auth/refresh`,
+      {},
+      { withCredentials: true }
+    );
+  }
+
+  logout(): Observable<void> {
+    return this.http.post<void>(
+      `${this.config.baseUrl}/auth/logout`,
+      {},
+      { withCredentials: true }
     );
   }
 

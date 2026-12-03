@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   computed,
   inject,
@@ -7,9 +8,12 @@ import {
 import {
   Observable,
   catchError,
+  finalize,
   forkJoin,
   map,
   of,
+  shareReplay,
+  switchMap,
   tap
 } from 'rxjs';
 
@@ -23,6 +27,7 @@ import {
 } from './auth.models';
 
 const SESSION_KEY = 'home-affairs.auth.session';
+const REFRESH_SESSION_KEY = 'home-affairs.auth.refresh-session';
 
 @Injectable({
   providedIn: 'root'
@@ -38,6 +43,8 @@ export class AuthService {
 
   private readonly permissionsSignal =
     signal<ReadonlySet<string>>(new Set<string>());
+
+  private refreshRequest: Observable<boolean> | null = null;
 
   readonly session = this.sessionSignal.asReadonly();
   readonly currentUser = this.userSignal.asReadonly();
@@ -68,12 +75,7 @@ export class AuthService {
   }
 
   initializeAuthenticatedUser(): Observable<boolean> {
-    if (!this.authenticated()) {
-      this.logout();
-      return of(false);
-    }
-
-    return forkJoin({
+    const initialize = () => forkJoin({
       user: this.api.getCurrentUser(),
       permissions: this.api.getPermissions()
     }).pipe(
@@ -85,9 +87,21 @@ export class AuthService {
       }),
       map(() => true),
       catchError(() => {
-        this.logout();
+        this.clearSession();
         return of(false);
       })
+    );
+
+    if (this.authenticated()) {
+      return initialize();
+    }
+
+    if (!this.hasRefreshSession()) {
+      return of(false);
+    }
+
+    return this.refreshAccessToken().pipe(
+      switchMap(refreshed => refreshed ? initialize() : of(false))
     );
   }
 
@@ -109,51 +123,82 @@ export class AuthService {
     );
   }
 
-  logout(): void {
+  logout(): Observable<void> {
+    const shouldRevoke = this.hasRefreshSession();
+    this.clearSession();
+
+    return shouldRevoke
+      ? this.api.logout().pipe(map(() => undefined))
+      : of(undefined);
+  }
+
+  clearSession(): void {
     localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(REFRESH_SESSION_KEY);
+    sessionStorage.removeItem(REFRESH_SESSION_KEY);
     this.sessionSignal.set(null);
     this.userSignal.set(null);
     this.permissionsSignal.set(new Set<string>());
   }
 
+  refreshAccessToken(): Observable<boolean> {
+    if (this.refreshRequest) {
+      return this.refreshRequest;
+    }
+
+    if (!this.hasRefreshSession()) {
+      return of(false);
+    }
+
+    this.refreshRequest = this.api.refresh().pipe(
+      tap(response => this.storeLoginResponse(response)),
+      map(() => true),
+      catchError((error: unknown) => {
+        if (
+          error instanceof HttpErrorResponse &&
+          (error.status === 400 || error.status === 401)
+        ) {
+          this.clearSession();
+        }
+
+        return of(false);
+      }),
+      finalize(() => this.refreshRequest = null),
+      shareReplay({ bufferSize: 1, refCount: false })
+    );
+
+    return this.refreshRequest;
+  }
+
   private storeLoginResponse(response: LoginResponse): void {
-    const expiresAtUtc =
-      response.accessTokenExpiresAtUtc ??
-      response.expiresAtUtc ??
-      this.calculateExpiry(response);
-
-    const roles = response.roles ??
-      (response.role ? [response.role] : []);
-
     const session: AuthSession = {
       userId: response.userId,
       accessToken: response.accessToken,
-      expiresAtUtc,
-      roles
+      expiresAtUtc: response.accessTokenExpiresAtUtc,
+      roles: response.roles
     };
 
     localStorage.setItem(
       SESSION_KEY,
       JSON.stringify(session)
     );
+    localStorage.setItem(REFRESH_SESSION_KEY, 'available');
 
     this.sessionSignal.set(session);
   }
 
-  private calculateExpiry(
-    response: LoginResponse
-  ): string | null {
-    const seconds =
-      response.expiresInSeconds ??
-      response.expiresIn;
-
-    if (seconds == null) {
-      return null;
+  private hasRefreshSession(): boolean {
+    if (localStorage.getItem(REFRESH_SESSION_KEY) === 'available') {
+      return true;
     }
 
-    return new Date(
-      Date.now() + seconds * 1000
-    ).toISOString();
+    if (sessionStorage.getItem(REFRESH_SESSION_KEY) === 'available') {
+      localStorage.setItem(REFRESH_SESSION_KEY, 'available');
+      sessionStorage.removeItem(REFRESH_SESSION_KEY);
+      return true;
+    }
+
+    return false;
   }
 
   private extractPermissions(

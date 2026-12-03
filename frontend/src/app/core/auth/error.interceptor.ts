@@ -5,7 +5,7 @@ import {
 } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, throwError } from 'rxjs';
+import { catchError, switchMap, throwError } from 'rxjs';
 
 import { AuthService } from './auth.service';
 
@@ -22,16 +22,33 @@ export function errorInterceptor(
         return throwError(() => error);
       }
 
-      if (error.status === 401) {
-        auth.logout();
+      const isAuthEndpoint = [
+        '/auth/login',
+        '/auth/refresh',
+        '/auth/logout'
+      ].some(path => request.url.includes(path));
 
-        if (!request.url.endsWith('/auth/login')) {
-          void router.navigate(['/login'], {
-            queryParams: {
-              reason: 'session-expired'
+      if (error.status === 401 && !isAuthEndpoint) {
+        return auth.refreshAccessToken().pipe(
+          switchMap(refreshed => {
+            const token = auth.accessToken();
+            if (refreshed && token) {
+              return next(request.clone({
+                setHeaders: {
+                  Authorization: `Bearer ${token}`
+                }
+              }));
             }
-          });
-        }
+
+            auth.clearSession();
+            void router.navigate(['/login'], {
+              queryParams: {
+                reason: 'session-expired'
+              }
+            });
+            return throwError(() => error);
+          })
+        );
       }
 
       if (error.status === 403) {

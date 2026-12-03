@@ -216,14 +216,14 @@ public sealed class HomeAffairsApiFactory
             databaseName: "master");
 
         /*
-            Scripts 002 through 010 execute against
+            Scripts 002 through 039 execute against
             HomeAffairsDb.
 
             Files beneath database/dev are intentionally
             excluded from integration-test provisioning.
         */
         for (var scriptNumber = 2;
-             scriptNumber <= 38;
+             scriptNumber <= 39;
              scriptNumber++)
         {
             var prefix =
