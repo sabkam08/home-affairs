@@ -42,6 +42,19 @@ export interface ApplicationStatusHistoryResponse {
   changedAtUtc: string;
 }
 
+export interface ApplicationAssignmentResponse {
+  applicationAssignmentId: string;
+  applicationId: string;
+  assignedToUserId: string;
+  assignedByUserId: string;
+  assignedAtUtc: string;
+  unassignedAtUtc: string | null;
+  unassignedByUserId: string | null;
+  reason: string | null;
+  isActive: boolean;
+  rowVersion: string;
+}
+
 export const APPLICATION_TYPES = [
   {
     code: 'BIRTH_REGISTRATION',

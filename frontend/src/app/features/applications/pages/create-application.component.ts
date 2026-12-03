@@ -72,7 +72,14 @@ import { ApiError } from '../../../core/api/api-error';
             </label>
           </div>
           @if (form.controls.subject.value === 'dependant') {
-            @if (dependants().length) {
+          @if (dependantsLoading()) {
+            <p class="mt-5 text-sm text-slate-500">Loading represented citizens...</p>
+          } @else if (dependantsError(); as currentDependantsError) {
+            <div class="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+              <p>{{ currentDependantsError.message }}</p>
+              <button type="button" (click)="loadDependants()" class="mt-3 font-semibold underline">Try again</button>
+            </div>
+          } @else if (dependants().length) {
               <label class="mt-5 block text-sm font-medium text-slate-700">Represented citizen
                 <select formControlName="subjectCitizenId" class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3">
                   <option value="">Select a person</option>
@@ -105,6 +112,8 @@ export class CreateApplicationComponent {
   readonly currentStep = signal(1);
   readonly family = signal<'BIRTH' | 'SMART_ID' | ''>('');
   readonly dependants = signal<DependantResponse[]>([]);
+  readonly dependantsLoading = signal(false);
+  readonly dependantsError = signal<ApiError | null>(null);
   readonly loading = signal(false);
   readonly error = signal<ApiError | null>(null);
   readonly form = this.fb.nonNullable.group({
@@ -117,11 +126,25 @@ export class CreateApplicationComponent {
     this.family() === 'BIRTH' ? item.code.startsWith('BIRTH') || item.code.startsWith('LATE_') : item.code.startsWith('SMART_ID')
   );
 
+  private dependantsLoaded = false;
+
   constructor() {
     this.form.controls.subject.valueChanges.subscribe(value => {
-      if (value === 'dependant' && !this.dependants().length) {
-        this.relationships.list().subscribe({ next: items => this.dependants.set(items.filter(item => item.isActive)) });
+      if (value === 'dependant' && !this.dependantsLoaded) {
+        this.loadDependants();
       }
+    });
+  }
+
+  loadDependants(): void {
+    this.dependantsLoading.set(true);
+    this.dependantsError.set(null);
+    this.relationships.list().pipe(finalize(() => this.dependantsLoading.set(false))).subscribe({
+      next: items => {
+        this.dependants.set(items.filter(item => item.isActive));
+        this.dependantsLoaded = true;
+      },
+      error: error => this.dependantsError.set(this.errorService.fromHttpError(error))
     });
   }
 

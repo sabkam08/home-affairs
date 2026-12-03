@@ -8,6 +8,8 @@ import {
   applicationTypeLabel
 } from '../applications/models/application.models';
 import { AuthService } from '../../core/auth/auth.service';
+import { ErrorService } from '../../core/api/error.service';
+import { ApiError } from '../../core/api/api-error';
 
 @Component({
   selector: 'app-dashboard',
@@ -38,6 +40,14 @@ import { AuthService } from '../../core/auth/auth.service';
       @if (loading()) {
         <div class="rounded-2xl border border-[#d8d2c4] bg-white p-8 text-slate-500">
           Loading your dashboard...
+        </div>
+      } @else if (error(); as currentError) {
+        <div class="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800">
+          <p class="font-semibold">{{ currentError.title }}</p>
+          <p class="mt-1 text-sm">{{ currentError.message }}</p>
+          <button type="button" (click)="load()" class="mt-4 rounded-lg bg-[#1f5132] px-4 py-2 text-sm font-semibold text-white">
+            Try again
+          </button>
         </div>
       } @else {
         <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -111,9 +121,11 @@ import { AuthService } from '../../core/auth/auth.service';
 export class DashboardComponent {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApplicationApiService);
+  private readonly errorService = inject(ErrorService);
 
   readonly applications = signal<ApplicationResponse[]>([]);
   readonly loading = signal(true);
+  readonly error = signal<ApiError | null>(null);
   readonly label = applicationTypeLabel;
   readonly firstName = computed(() => {
     const user = this.auth.currentUser();
@@ -135,6 +147,12 @@ export class DashboardComponent {
   });
 
   constructor() {
+    this.load();
+  }
+
+  load(): void {
+    this.loading.set(true);
+    this.error.set(null);
     this.api.getMine().subscribe({
       next: applications => {
         this.applications.set([...applications].sort((a, b) =>
@@ -143,7 +161,10 @@ export class DashboardComponent {
         ));
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: error => {
+        this.error.set(this.errorService.fromHttpError(error));
+        this.loading.set(false);
+      }
     });
   }
 }

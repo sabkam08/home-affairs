@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { API_CONFIG } from '../../../core/api/api-config';
 import {
   ApplicationResponse,
+  ApplicationAssignmentResponse,
   ApplicationStatusHistoryResponse,
   CancelApplicationRequest,
   CreateApplicationRequest,
@@ -33,6 +34,13 @@ export class ApplicationApiService {
   getHistory(applicationId: string) {
     return this.http.get<ApplicationStatusHistoryResponse[]>(
       `${this.config.baseUrl}/applications/${applicationId}/history`
+    );
+  }
+
+  assign(applicationId: string, assignedToUserId: string, rowVersion: string, reason: string | null = null) {
+    return this.http.put<ApplicationAssignmentResponse>(
+      `${this.config.baseUrl}/applications/${applicationId}/assignment`,
+      { assignedToUserId, rowVersion, reason }
     );
   }
 

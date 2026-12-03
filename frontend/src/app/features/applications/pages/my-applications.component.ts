@@ -9,6 +9,9 @@ import {
 import {
   RouterLink
 } from '@angular/router';
+import { AuthService } from '../../../core/auth/auth.service';
+import { ErrorService } from '../../../core/api/error.service';
+import { ApiError } from '../../../core/api/api-error';
 
 import { ApplicationApiService } from '../services/application-api.service';
 import {
@@ -35,18 +38,28 @@ import {
         </p>
       </div>
 
-      <a
-        routerLink="/applications/new"
-        class="rounded-xl bg-[#1f5132] px-5 py-3
-               font-medium text-white hover:bg-[#285c3a]">
-        New application
-      </a>
+      @if (auth.hasPermission('APPLICATION.CREATE')) {
+        <a
+          routerLink="/applications/new"
+          class="rounded-xl bg-[#1f5132] px-5 py-3
+                 font-medium text-white hover:bg-[#285c3a]">
+          New application
+        </a>
+      }
     </div>
 
     @if (loading()) {
       <div class="mt-8 rounded-2xl border border-[#d8d2c4]
                 bg-white p-8 text-slate-500">
         Loading applications...
+      </div>
+    } @else if (error(); as currentError) {
+      <div class="mt-8 rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800">
+        <p class="font-semibold">{{ currentError.title }}</p>
+        <p class="mt-1 text-sm">{{ currentError.message }}</p>
+        <button type="button" (click)="load()" class="mt-4 rounded-lg bg-[#1f5132] px-4 py-2 text-sm font-semibold text-white">
+          Try again
+        </button>
       </div>
     } @else if (applications().length === 0) {
       <div class="mt-8 rounded-2xl border border-dashed
@@ -105,21 +118,31 @@ import {
 })
 export class MyApplicationsComponent {
   private readonly api = inject(ApplicationApiService);
+  private readonly errorService = inject(ErrorService);
 
+  readonly auth = inject(AuthService);
   readonly applications =
     signal<ApplicationResponse[]>([]);
 
   readonly loading = signal(true);
+  readonly error = signal<ApiError | null>(null);
 
   readonly label = applicationTypeLabel;
 
   constructor() {
+    this.load();
+  }
+
+  load(): void {
+    this.loading.set(true);
+    this.error.set(null);
     this.api.getMine().subscribe({
       next: applications => {
         this.applications.set(applications);
         this.loading.set(false);
       },
-      error: () => {
+      error: error => {
+        this.error.set(this.errorService.fromHttpError(error));
         this.loading.set(false);
       }
     });

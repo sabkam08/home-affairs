@@ -100,7 +100,7 @@ import { AuthService } from '../auth/auth.service';
                      font-medium text-[#dceee0] hover:bg-[#285c3a]">
               Applications
             </a>
-            @if (auth.hasPermission('APPLICATION.PROCESS')) {
+            @if (auth.hasAnyPermission('APPLICATION.PROCESS', 'APPLICATION.APPROVE')) {
               <a
                 routerLink="/operations"
                 routerLinkActive="bg-[#d6eadb] text-[#173b26]"

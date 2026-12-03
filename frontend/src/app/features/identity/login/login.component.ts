@@ -14,7 +14,7 @@ import {
   ActivatedRoute,
   Router
 } from '@angular/router';
-import { finalize } from 'rxjs';
+import { finalize, switchMap } from 'rxjs';
 
 import { AuthService } from '../../../core/auth/auth.service';
 import { ErrorService } from '../../../core/api/error.service';
@@ -229,25 +229,27 @@ export class LoginComponent {
     this.auth
       .login(this.form.getRawValue())
       .pipe(
+        switchMap(() => this.auth.initializeAuthenticatedUser()),
         finalize(() => this.loading.set(false))
       )
       .subscribe({
-        next: () => {
-          this.auth.initializeAuthenticatedUser()
-            .subscribe({
-              next: initialized => {
-                if (!initialized) {
-                  return;
-                }
-
-                const returnUrl =
-                  this.route.snapshot.queryParamMap.get(
-                    'returnUrl'
-                  ) ?? '/applications';
-
-                void this.router.navigateByUrl(returnUrl);
-              }
+        next: initialized => {
+          if (!initialized) {
+            this.error.set({
+              status: 0,
+              title: 'Unable to load your account',
+              message: 'Your credentials were accepted, but your account could not be loaded. Please try again.',
+              validationErrors: {}
             });
+            return;
+          }
+
+          const returnUrl =
+            this.route.snapshot.queryParamMap.get(
+              'returnUrl'
+            ) ?? '/applications';
+
+          void this.router.navigateByUrl(returnUrl);
         },
         error: error => {
           this.error.set(

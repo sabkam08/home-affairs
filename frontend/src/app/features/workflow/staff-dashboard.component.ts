@@ -5,6 +5,10 @@ import { forkJoin, of } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { ApplicationResponse, applicationTypeLabel } from '../applications/models/application.models';
 import { WorkItem, WorkflowApiService } from './workflow-api.service';
+import { ErrorService } from '../../core/api/error.service';
+import { ApiError } from '../../core/api/api-error';
+import { ApplicationApiService } from '../applications/services/application-api.service';
+import { finalize } from 'rxjs';
 
 @Component({
   selector: 'app-staff-dashboard',
@@ -19,6 +23,12 @@ import { WorkItem, WorkflowApiService } from './workflow-api.service';
       </header>
       @if (loading()) {
         <div class="rounded-2xl border border-[#d8d2c4] bg-white p-8 text-slate-500">Loading operational queue...</div>
+      } @else if (error(); as currentError) {
+        <div class="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800">
+          <p class="font-semibold">{{ currentError.title }}</p>
+          <p class="mt-1 text-sm">{{ currentError.message }}</p>
+          <button type="button" (click)="load()" class="mt-4 rounded-lg bg-[#1f5132] px-4 py-2 text-sm font-semibold text-white">Try again</button>
+        </div>
       } @else {
         <section class="grid gap-4 sm:grid-cols-3">
           @for (stat of stats(); track stat.label) {
@@ -55,6 +65,21 @@ import { WorkItem, WorkflowApiService } from './workflow-api.service';
           <section class="rounded-2xl border border-amber-200 bg-amber-50 p-5">
             <h2 class="font-semibold text-amber-950">Unassigned queue</h2>
             <p class="mt-1 text-sm text-amber-800">{{ unassigned().length }} applications are waiting for assignment.</p>
+            <div class="mt-4 divide-y divide-amber-200 rounded-xl bg-white">
+              @for (application of unassigned(); track application.applicationId) {
+                <div class="flex flex-wrap items-center justify-between gap-3 p-4">
+                  <a [routerLink]="['/applications', application.applicationId]" class="min-w-0 hover:underline">
+                    <span class="font-medium text-slate-900">{{ application.applicationNumber }}</span>
+                    <span class="mt-1 block text-sm text-slate-600">{{ label(application.applicationType) }} · {{ application.status }}</span>
+                  </a>
+                  @if (auth.hasPermission('APPLICATION.REASSIGN') && auth.currentUser()?.userId; as userId) {
+                    <button type="button" (click)="assignToMe(application, userId)" [disabled]="assigningId() === application.applicationId" class="rounded-lg bg-[#1f5132] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                      {{ assigningId() === application.applicationId ? 'Assigning...' : 'Assign to me' }}
+                    </button>
+                  }
+                </div>
+              }
+            </div>
           </section>
         }
       }
@@ -63,8 +88,12 @@ import { WorkItem, WorkflowApiService } from './workflow-api.service';
 })
 export class StaffDashboardComponent {
   private readonly api = inject(WorkflowApiService);
+  private readonly applicationsApi = inject(ApplicationApiService);
+  private readonly errorService = inject(ErrorService);
   private readonly auth = inject(AuthService);
   readonly loading = signal(true);
+  readonly error = signal<ApiError | null>(null);
+  readonly assigningId = signal<string | null>(null);
   readonly applications = signal<ApplicationResponse[]>([]);
   readonly unassigned = signal<ApplicationResponse[]>([]);
   readonly workItems = signal<WorkItem[]>([]);
@@ -77,6 +106,12 @@ export class StaffDashboardComponent {
   ];
 
   constructor() {
+    this.load();
+  }
+
+  load(): void {
+    this.loading.set(true);
+    this.error.set(null);
     const requests = {
       applications: this.supervisor()
         ? this.api.getAwaitingApproval()
@@ -88,14 +123,24 @@ export class StaffDashboardComponent {
         ? of<ApplicationResponse[]>([])
         : this.api.getUnassignedApplications()
     };
-    forkJoin(requests).subscribe({
+    forkJoin(requests).pipe(finalize(() => this.loading.set(false))).subscribe({
       next: result => {
         this.applications.set(result.applications);
         this.workItems.set(result.workItems);
         this.unassigned.set(result.unassigned);
-        this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: error => this.error.set(this.errorService.fromHttpError(error))
     });
+  }
+
+  assignToMe(application: ApplicationResponse, userId: string): void {
+    this.assigningId.set(application.applicationId);
+    this.error.set(null);
+    this.applicationsApi.assign(application.applicationId, userId, application.rowVersion, 'Self-assigned from the unassigned queue.')
+      .pipe(finalize(() => this.assigningId.set(null)))
+      .subscribe({
+        next: () => this.load(),
+        error: error => this.error.set(this.errorService.fromHttpError(error))
+      });
   }
 }

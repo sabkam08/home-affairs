@@ -1,4 +1,5 @@
 import {
+  DestroyRef,
   Component,
   inject,
   signal
@@ -24,6 +25,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { ErrorService } from '../../../core/api/error.service';
 import { ApiError } from '../../../core/api/api-error';
 import { ApplicationDocumentsComponent } from '../../documents/components/application-documents.component';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
   selector: 'app-application-details',
@@ -215,6 +217,11 @@ import { ApplicationDocumentsComponent } from '../../documents/components/applic
         <h2 class="text-xl font-semibold text-slate-950">Status history</h2>
         @if (historyLoading()) {
           <p class="mt-4 text-sm text-slate-500">Loading status history...</p>
+        } @else if (historyError(); as currentHistoryError) {
+          <div class="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <p>{{ currentHistoryError.message }}</p>
+            <button type="button" (click)="reloadHistory()" class="mt-3 font-semibold underline">Try again</button>
+          </div>
         } @else if (history().length === 0) {
           <p class="mt-4 text-sm text-slate-500">No status changes recorded yet.</p>
         } @else {
@@ -259,12 +266,21 @@ import { ApplicationDocumentsComponent } from '../../documents/components/applic
           </div>
         </section>
       }
+    } @else if (error(); as currentError) {
+      <div class="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800">
+        <p class="font-semibold">{{ currentError.title }}</p>
+        <p class="mt-1 text-sm">{{ currentError.message }}</p>
+        <button type="button" (click)="reload()" class="mt-4 rounded-lg bg-[#1f5132] px-4 py-2 text-sm font-semibold text-white">
+          Try again
+        </button>
+      </div>
     }
   `
 })
 export class ApplicationDetailsComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(ApplicationApiService);
   private readonly errorService = inject(ErrorService);
   readonly auth = inject(AuthService);
@@ -277,6 +293,7 @@ export class ApplicationDetailsComponent {
   readonly error = signal<ApiError | null>(null);
   readonly history = signal<ApplicationStatusHistoryResponse[]>([]);
   readonly historyLoading = signal(true);
+  readonly historyError = signal<ApiError | null>(null);
 
   readonly label = applicationTypeLabel;
   readonly applicationTypes = APPLICATION_TYPES;
@@ -285,15 +302,22 @@ export class ApplicationDetailsComponent {
   staffReason = '';
   draftType = '';
 
-  private readonly applicationId =
-    this.route.snapshot.paramMap.get('applicationId')!;
+  private applicationId = '';
 
   constructor() {
-    this.reload();
-    this.api.getHistory(this.applicationId).subscribe({
-      next: history => this.history.set(history),
-      error: () => this.historyLoading.set(false),
-      complete: () => this.historyLoading.set(false)
+    this.route.paramMap.pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(params => {
+      const applicationId = params.get('applicationId');
+      if (!applicationId) {
+        void this.router.navigate(['/not-found']);
+        return;
+      }
+
+      this.applicationId = applicationId;
+      this.application.set(null);
+      this.reload();
+      this.reloadHistory();
     });
   }
 
@@ -320,6 +344,17 @@ export class ApplicationDetailsComponent {
           );
         }
       });
+  }
+
+  reloadHistory(): void {
+    this.historyLoading.set(true);
+    this.historyError.set(null);
+    this.api.getHistory(this.applicationId).pipe(
+      finalize(() => this.historyLoading.set(false))
+    ).subscribe({
+      next: history => this.history.set(history),
+      error: error => this.historyError.set(this.errorService.fromHttpError(error))
+    });
   }
 
   saveDraft(): void {
@@ -366,6 +401,7 @@ export class ApplicationDetailsComponent {
         // replace the complete object so we retain
         // the NEW server rowVersion.
         this.application.set(response);
+        this.reloadHistory();
       },
       error: error => {
         this.error.set(
@@ -398,6 +434,7 @@ export class ApplicationDetailsComponent {
       next: response => {
         this.application.set(response);
         this.cancelReason = '';
+        this.reloadHistory();
       },
       error: error => {
         this.error.set(
@@ -439,7 +476,10 @@ export class ApplicationDetailsComponent {
     this.mutating.set(true);
     this.error.set(null);
     request.pipe(finalize(() => this.mutating.set(false))).subscribe({
-      next: updated => this.application.set(updated),
+      next: updated => {
+        this.application.set(updated);
+        this.reloadHistory();
+      },
       error: error => this.error.set(this.errorService.fromHttpError(error))
     });
   }
