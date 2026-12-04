@@ -88,13 +88,13 @@ import { AuthService } from '../auth/auth.service';
           <nav aria-label="Main navigation" class="space-y-2">
             <a
               routerLink="/dashboard"
-              routerLinkActive="bg-[#d6eadb] text-[#173b26]"
+              routerLinkActive="bg-[#d6eadb] !text-[#173b26] hover:!text-[#dceee0]"
               class="block rounded-lg px-4 py-3 text-sm font-medium text-[#dceee0] hover:bg-[#285c3a]">
               Dashboard
             </a>
             <a
               routerLink="/applications"
-              routerLinkActive="bg-[#d6eadb] text-[#173b26]"
+              routerLinkActive="bg-[#d6eadb] !text-[#173b26] hover:!text-[#dceee0]"
               [routerLinkActiveOptions]="{ exact: false }"
               class="block rounded-lg px-4 py-3 text-sm
                      font-medium text-[#dceee0] hover:bg-[#285c3a]">
@@ -103,7 +103,7 @@ import { AuthService } from '../auth/auth.service';
             @if (auth.hasAnyPermission('APPLICATION.PROCESS', 'APPLICATION.APPROVE')) {
               <a
                 routerLink="/operations"
-                routerLinkActive="bg-[#d6eadb] text-[#173b26]"
+                routerLinkActive="bg-[#d6eadb] !text-[#173b26] hover:!text-[#dceee0]"
                 class="block rounded-lg px-4 py-3 text-sm font-medium text-[#dceee0] hover:bg-[#285c3a]">
                 Operations
               </a>
@@ -111,7 +111,7 @@ import { AuthService } from '../auth/auth.service';
 
             <a
               routerLink="/profile"
-              routerLinkActive="bg-[#d6eadb] text-[#173b26]"
+              routerLinkActive="bg-[#d6eadb] !text-[#173b26] hover:!text-[#dceee0]"
               class="block rounded-lg px-4 py-3 text-sm
                      font-medium text-[#dceee0] hover:bg-[#285c3a]">
               My profile
