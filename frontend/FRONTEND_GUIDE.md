@@ -38,6 +38,9 @@ npm test
    - Shown when the API returns `403`.
 6. **Not found** — `/not-found`
    - Shown for unknown routes and unavailable resources.
+7. **Operations** — `/operations` (staff only)
+   - Practitioners see assigned applications and can review service details, supporting documents, status history, and workflow actions.
+   - Supervisors see applications awaiting approval.
 
 ## Backend integration notes
 
@@ -50,7 +53,9 @@ npm test
 
 ## Current screen coverage
 
-Implemented citizen screens cover authentication, applications, draft editing, submission/cancellation, document readiness and versioning, status history, and profile viewing. Staff work queue, supervisor approval, assignment, and global search screens should be added when those operational workflows are enabled for the frontend.
+Implemented citizen screens cover authentication, applications, draft editing, submission/cancellation, document readiness and versioning, status history, and profile viewing. Staff operations cover assigned work, application review, and supervisor approval.
+
+For an existing local database, apply [040_assigned_staff_application_reads.sql](../backend/database/040_assigned_staff_application_reads.sql) after scripts 001-039. It grants read access to application details and review data only to the applicant or the currently assigned, active staff member with `APPLICATION.PROCESS`.
 
 HomeAffairsDb
 HomeAffairs_Local_2026!

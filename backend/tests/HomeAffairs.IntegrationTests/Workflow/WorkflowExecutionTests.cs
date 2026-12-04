@@ -7,6 +7,7 @@ using HomeAffairs.Contracts.Citizens;
 using HomeAffairs.Contracts.Identity;
 using HomeAffairs.Contracts.Workflow;
 using HomeAffairs.Contracts.Birth;
+using HomeAffairs.Contracts.Documents;
 using HomeAffairs.IntegrationTests.Identity;
 using HomeAffairs.IntegrationTests.Infrastructure;
 
@@ -120,6 +121,222 @@ public sealed class WorkflowExecutionTests(
             completed: true);
 
         await AssertGlobalSynchronizationAsync();
+    }
+
+    [Fact]
+    public async Task Assigned_practitioner_should_read_application_review_data()
+    {
+        var citizen =
+            await CreateCitizenAsync();
+
+        var practitioner =
+            await CreateStaffAsync(
+                "PRACTITIONER");
+
+        var otherPractitioner =
+            await CreateStaffAsync(
+                "PRACTITIONER");
+
+        var application =
+            await CreateApplicationAsync(
+                citizen.AccessToken);
+
+        application =
+            await SubmitAsync(
+                citizen.AccessToken,
+                application);
+
+        await AssignAsync(
+            practitioner.AccessToken,
+            practitioner.UserId,
+            application);
+
+        using var birthRequest =
+            AuthenticatedRequest(
+                HttpMethod.Get,
+                $"/api/v1/applications/" +
+                $"{application.ApplicationId}/birth",
+                practitioner.AccessToken);
+
+        using var birthResponse =
+            await factory.Client.SendAsync(
+                birthRequest);
+
+        birthResponse.StatusCode
+            .Should()
+            .Be(HttpStatusCode.OK);
+
+        var birthDetails =
+            await birthResponse.Content
+                .ReadFromJsonAsync<
+                    BirthServiceDetailsResponse>();
+
+        birthDetails!.CurrentCertificateNumber
+            .Should()
+            .Be("BC-WORKFLOW-TEST-001");
+
+        using var documentsRequest =
+            AuthenticatedRequest(
+                HttpMethod.Get,
+                $"/api/v1/applications/" +
+                $"{application.ApplicationId}/documents",
+                practitioner.AccessToken);
+
+        using var documentsResponse =
+            await factory.Client.SendAsync(
+                documentsRequest);
+
+        documentsResponse.StatusCode
+            .Should()
+            .Be(HttpStatusCode.OK);
+
+        var documents =
+            await documentsResponse.Content
+                .ReadFromJsonAsync<DocumentResponse[]>();
+
+        documents.Should()
+            .ContainSingle(document =>
+                document.DocumentType ==
+                "IDENTITY_DOCUMENT");
+
+        using var readinessRequest =
+            AuthenticatedRequest(
+                HttpMethod.Get,
+                $"/api/v1/applications/" +
+                $"{application.ApplicationId}/" +
+                "document-readiness",
+                practitioner.AccessToken);
+
+        using var readinessResponse =
+            await factory.Client.SendAsync(
+                readinessRequest);
+
+        readinessResponse.StatusCode
+            .Should()
+            .Be(HttpStatusCode.OK);
+
+        var readiness =
+            await readinessResponse.Content
+                .ReadFromJsonAsync<
+                    DocumentReadinessResponse>();
+
+        readiness!.IsReady
+            .Should()
+            .BeTrue();
+
+        var document =
+            documents!
+                .Single(item =>
+                    item.DocumentType ==
+                    "IDENTITY_DOCUMENT");
+
+        using var downloadRequest =
+            AuthenticatedRequest(
+                HttpMethod.Get,
+                $"/api/v1/applications/" +
+                $"{application.ApplicationId}/documents/" +
+                $"{document.DocumentId}/content",
+                practitioner.AccessToken);
+
+        using var downloadResponse =
+            await factory.Client.SendAsync(
+                downloadRequest);
+
+        downloadResponse.StatusCode
+            .Should()
+            .Be(HttpStatusCode.OK);
+
+        using var historyRequest =
+            AuthenticatedRequest(
+                HttpMethod.Get,
+                $"/api/v1/applications/" +
+                $"{application.ApplicationId}/history",
+                practitioner.AccessToken);
+
+        using var historyResponse =
+            await factory.Client.SendAsync(
+                historyRequest);
+
+        historyResponse.StatusCode
+            .Should()
+            .Be(HttpStatusCode.OK);
+
+        var history =
+            await historyResponse.Content
+                .ReadFromJsonAsync<
+                    ApplicationStatusHistoryResponse[]>();
+
+        history.Should()
+            .NotBeNull();
+
+        history!
+            .Should()
+            .NotBeEmpty();
+
+        var workflow =
+            await GetWorkflowAsync(
+                practitioner.AccessToken,
+                application.ApplicationId);
+
+        workflow.CurrentStateCode
+            .Should()
+            .Be("IN_PROGRESS");
+
+        using var transitionsRequest =
+            AuthenticatedRequest(
+                HttpMethod.Get,
+                $"/api/v1/workflows/applications/" +
+                $"{application.ApplicationId}/transitions",
+                practitioner.AccessToken);
+
+        using var transitionsResponse =
+            await factory.Client.SendAsync(
+                transitionsRequest);
+
+        transitionsResponse.StatusCode
+            .Should()
+            .Be(HttpStatusCode.OK);
+
+        var transitions =
+            await transitionsResponse.Content
+                .ReadFromJsonAsync<
+                    AvailableWorkflowTransitionResponse[]>();
+
+        transitions.Should()
+            .Contain(transition =>
+                transition.ActionCode ==
+                "SEND_FOR_APPROVAL");
+
+        var protectedPaths = new[]
+        {
+            $"/api/v1/applications/{application.ApplicationId}/birth",
+            $"/api/v1/applications/{application.ApplicationId}/documents",
+            $"/api/v1/applications/{application.ApplicationId}/document-readiness",
+            $"/api/v1/applications/{application.ApplicationId}/history",
+            $"/api/v1/workflows/applications/{application.ApplicationId}",
+            $"/api/v1/workflows/applications/{application.ApplicationId}/transitions",
+            $"/api/v1/applications/{application.ApplicationId}/documents/{document.DocumentId}/content"
+        };
+
+        foreach (var path in protectedPaths)
+        {
+            using var request =
+                AuthenticatedRequest(
+                    HttpMethod.Get,
+                    path,
+                    otherPractitioner.AccessToken);
+
+            using var response =
+                await factory.Client.SendAsync(
+                    request);
+
+            response.StatusCode
+                .Should()
+                .Be(
+                    HttpStatusCode.NotFound,
+                    $"unassigned staff should not read {path}");
+        }
+
     }
 
     [Fact]
