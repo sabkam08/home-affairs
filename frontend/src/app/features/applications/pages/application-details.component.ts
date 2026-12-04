@@ -359,7 +359,11 @@ export class ApplicationDetailsComponent {
     this.loading.set(true);
     this.error.set(null);
 
-    this.api.getById(this.applicationId)
+    const request = this.auth.hasPermission('APPLICATION.PROCESS')
+      ? this.api.getAssignedApplication(this.applicationId)
+      : this.api.getById(this.applicationId);
+
+    request
       .pipe(
         finalize(() => this.loading.set(false))
       )

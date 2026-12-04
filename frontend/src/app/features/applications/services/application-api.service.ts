@@ -31,6 +31,12 @@ export class ApplicationApiService {
     );
   }
 
+  getAssignedApplication(applicationId: string) {
+    return this.http.get<ApplicationResponse>(
+      `${this.config.baseUrl}/applications/${applicationId}/assigned`
+    );
+  }
+
   getHistory(applicationId: string) {
     return this.http.get<ApplicationStatusHistoryResponse[]>(
       `${this.config.baseUrl}/applications/${applicationId}/history`
