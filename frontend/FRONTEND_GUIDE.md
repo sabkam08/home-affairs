@@ -55,7 +55,7 @@ npm test
 
 Implemented citizen screens cover authentication, applications, draft editing, submission/cancellation, document readiness and versioning, status history, and profile viewing. Staff operations cover assigned work, application review, and supervisor approval.
 
-For an existing local database, apply [041_supervisor_application_review_reads.sql](../backend/database/041_supervisor_application_review_reads.sql) after migration 040. It lets supervisors with `APPLICATION.APPROVE` read applications awaiting approval, while preserving the applicant and active-assignee access rules.
+For an existing local database, apply [042_supervisor_decision_history_reads.sql](../backend/database/042_supervisor_decision_history_reads.sql) after migration 041. It preserves supervisor read access to applications they can review after approval or rejection, including status history and workflow data.
 
 HomeAffairsDb
 HomeAffairs_Local_2026!

@@ -404,6 +404,54 @@ public sealed class WorkflowExecutionTests(
                     HttpStatusCode.OK,
                     $"a supervisor should review {path}");
         }
+
+        using var approveRequest =
+            AuthenticatedRequest(
+                HttpMethod.Post,
+                $"/api/v1/applications/" +
+                $"{application.ApplicationId}/approve",
+                supervisor.AccessToken);
+
+        approveRequest.Content =
+            JsonContent.Create(
+                new ApplicationDecisionRequest(
+                    supervisorApplication.RowVersion,
+                    "Approved for integration test."));
+
+        using var approveResponse =
+            await factory.Client.SendAsync(
+                approveRequest);
+
+        approveResponse.StatusCode
+            .Should()
+            .Be(HttpStatusCode.OK);
+
+        var approvedApplication =
+            await approveResponse.Content
+                .ReadFromJsonAsync<ApplicationResponse>();
+
+        approvedApplication!.Status
+            .Should()
+            .Be("APPROVED");
+
+        foreach (var path in supervisorReadPaths)
+        {
+            using var request =
+                AuthenticatedRequest(
+                    HttpMethod.Get,
+                    path,
+                    supervisor.AccessToken);
+
+            using var response =
+                await factory.Client.SendAsync(
+                    request);
+
+            response.StatusCode
+                .Should()
+                .Be(
+                    HttpStatusCode.OK,
+                    $"a supervisor should retain review access to {path}");
+        }
     }
 
     [Fact]
