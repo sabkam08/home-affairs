@@ -337,6 +337,73 @@ public sealed class WorkflowExecutionTests(
                     $"unassigned staff should not read {path}");
         }
 
+        var currentApplication =
+            await GetApplicationAsync(
+                citizen.AccessToken,
+                application.ApplicationId);
+
+        await ProcessAsync(
+            practitioner.AccessToken,
+            currentApplication,
+            "send-for-approval",
+            "Ready for supervisor review.");
+
+        var supervisor =
+            await CreateStaffAsync(
+                "SUPERVISOR");
+
+        using var supervisorApplicationRequest =
+            AuthenticatedRequest(
+                HttpMethod.Get,
+                $"/api/v1/applications/" +
+                $"{application.ApplicationId}/assigned",
+                supervisor.AccessToken);
+
+        using var supervisorApplicationResponse =
+            await factory.Client.SendAsync(
+                supervisorApplicationRequest);
+
+        supervisorApplicationResponse.StatusCode
+            .Should()
+            .Be(HttpStatusCode.OK);
+
+        var supervisorApplication =
+            await supervisorApplicationResponse.Content
+                .ReadFromJsonAsync<ApplicationResponse>();
+
+        supervisorApplication!.Status
+            .Should()
+            .Be("AWAITING_APPROVAL");
+
+        var supervisorReadPaths = new[]
+        {
+            $"/api/v1/applications/{application.ApplicationId}/birth",
+            $"/api/v1/applications/{application.ApplicationId}/documents",
+            $"/api/v1/applications/{application.ApplicationId}/document-readiness",
+            $"/api/v1/applications/{application.ApplicationId}/history",
+            $"/api/v1/workflows/applications/{application.ApplicationId}",
+            $"/api/v1/workflows/applications/{application.ApplicationId}/transitions",
+            $"/api/v1/applications/{application.ApplicationId}/documents/{document.DocumentId}/content"
+        };
+
+        foreach (var path in supervisorReadPaths)
+        {
+            using var request =
+                AuthenticatedRequest(
+                    HttpMethod.Get,
+                    path,
+                    supervisor.AccessToken);
+
+            using var response =
+                await factory.Client.SendAsync(
+                    request);
+
+            response.StatusCode
+                .Should()
+                .Be(
+                    HttpStatusCode.OK,
+                    $"a supervisor should review {path}");
+        }
     }
 
     [Fact]
